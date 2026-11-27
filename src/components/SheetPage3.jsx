@@ -322,6 +322,9 @@ export function SpellTestPopup({ spell, character, characterName, onClose }) {
       truthsUsed: [...selectedTruths],
       usedFortune: useFortune,
     }
+    if (totalComplications > 0 && mestre) {
+      rollData.complicationsAdded = await storage.addComplicationsForMaster(mestre, totalComplications)
+    }
 
     setRollResults(rollData)
     await storage.saveMessage({
@@ -333,7 +336,6 @@ export function SpellTestPopup({ spell, character, characterName, onClose }) {
       systemRollData: rollData,
       timestamp: new Date().toISOString(),
     })
-    if (totalComplications > 0 && mestre) await storage.addComplicationsForMaster(mestre, totalComplications)
   }
 
   const resetRoll = () => {

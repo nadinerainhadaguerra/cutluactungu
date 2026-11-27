@@ -256,6 +256,25 @@ function SystemRollMessage({ data, canReroll, onReroll }) {
         </span>
       </div>
 
+      {typeof data.requiredSuccesses === 'number' && (() => {
+        const passed = data.totalSuccesses >= data.requiredSuccesses
+        const gained = data.momentumGained ?? data.excessToMomentum ?? 0
+        return (
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <span className="px-2 py-0.5 rounded bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100">
+              Dificuldade: {data.requiredSuccesses}
+              {data.requiredSuccesses === 0 && ' (sucesso automático)'}
+            </span>
+            <span className={passed ? 'text-green-600 dark:text-green-400' : 'text-red-500'}>
+              {passed ? 'Sucesso' : 'Falha'}
+            </span>
+            {gained > 0 && (
+              <span className="text-purple-600 dark:text-purple-400">+{gained} ímpeto</span>
+            )}
+          </div>
+        )
+      })()}
+
       {canReroll && (
         <button
           onClick={onReroll}
@@ -1019,19 +1038,20 @@ export default function Chat({ senderName, mestre, onClose, isVisible = false })
   }
 
   const handleSystemRoll = async (rollData) => {
+    let complicationsAdded = 0
+    if (rollData.totalComplications > 0 && mestre) {
+      complicationsAdded = await storage.addComplicationsForMaster(mestre, rollData.totalComplications)
+    }
     const message = {
       id: Date.now().toString(),
       sender: senderName,
       type: 'system_roll',
       content: `${rollData.attribute.name} + ${rollData.skill.name} (alvo ${rollData.target})`,
       rollData: null,
-      systemRollData: rollData,
+      systemRollData: { ...rollData, complicationsAdded },
       timestamp: new Date().toISOString(),
     }
     await storage.saveMessage(message)
-    if (rollData.totalComplications > 0 && mestre) {
-      await storage.addComplicationsForMaster(mestre, rollData.totalComplications)
-    }
   }
 
   const handleReroll = async (msg) => {
@@ -1052,11 +1072,34 @@ export default function Chat({ senderName, mestre, onClose, isVisible = false })
       : normalSuccesses + criticals * 2
     const totalComplications = dice.filter(d => d.value === 20).length
 
+    // Complicações: a rerolagem substitui o resultado, então as da rolagem anterior saem
+    let complicationsAdded = 0
+    if (mestre) {
+      const previousAdded = data.complicationsAdded ?? data.totalComplications ?? 0
+      complicationsAdded = await storage.replaceRollComplicationsForMaster(mestre, previousAdded, totalComplications)
+    }
+
+    // Ímpeto: só testes do mestre (com dificuldade) geram Ímpeto pelo excesso
+    const isMasterTest = typeof data.requiredSuccesses === 'number'
+    const required = isMasterTest ? data.requiredSuccesses : 0
+    const excess = isMasterTest ? Math.max(0, totalSuccesses - required) : 0
+    let momentumGained = 0
+    if (isMasterTest && mestre) {
+      const previousGained = data.momentumGained ?? data.excessToMomentum ?? 0
+      const current = await storage.getMomentumForMaster(mestre)
+      const base = Math.max(0, current - previousGained)
+      const next = Math.min(6, base + excess)
+      momentumGained = next - base
+      await storage.setMomentumForMaster(mestre, next)
+    }
+
     const rollData = {
       ...data,
       dice,
       totalSuccesses,
       totalComplications,
+      complicationsAdded,
+      ...(isMasterTest ? { excessToMomentum: excess, momentumGained } : {}),
       fortuneReroll: true,
       usedFortune: false,
     }
@@ -1071,9 +1114,6 @@ export default function Chat({ senderName, mestre, onClose, isVisible = false })
       timestamp: new Date().toISOString(),
     }
     await storage.saveMessage(message)
-    if (totalComplications > 0 && mestre) {
-      await storage.addComplicationsForMaster(mestre, totalComplications)
-    }
   }
 
   const clearChat = async () => {

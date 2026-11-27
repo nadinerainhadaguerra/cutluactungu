@@ -74,6 +74,18 @@ export const storage = {
     const current = snap.exists() && typeof snap.data().complications === 'number' ? snap.data().complications : 0
     const clamped = Math.min(6, current + amount)
     await setDoc(masterConfigDoc(masterName), { complications: clamped }, { merge: true })
+    return clamped - current // quanto realmente entrou (respeitando o teto de 6)
+  },
+
+  // Rerolagem: tira as complicações que a rolagem anterior somou e soma as da nova.
+  // Retorna quanto a nova rolagem realmente somou.
+  async replaceRollComplicationsForMaster(masterName, previousAdded, newAmount) {
+    const snap = await getDoc(masterConfigDoc(masterName))
+    const current = snap.exists() && typeof snap.data().complications === 'number' ? snap.data().complications : 0
+    const base = Math.max(0, current - (previousAdded || 0))
+    const next = Math.min(6, base + newAmount)
+    await setDoc(masterConfigDoc(masterName), { complications: next }, { merge: true })
+    return next - base
   },
 
   onComplicationsChangedForMaster(masterName, callback) {

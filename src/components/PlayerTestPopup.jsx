@@ -70,13 +70,16 @@ export default function PlayerTestPopup({ character, test }) {
       : normalSuccesses + criticals * 2
     const totalComplications = dice.filter(d => d.value === 20).length
 
-    const excess = Math.max(0, totalSuccesses - test.requiredSuccesses)
-    let newMomentum = momentum - momentumCost
-    if (excess > 0) newMomentum = Math.min(6, newMomentum + excess)
+    const required = test.requiredSuccesses || 0
+    const excess = Math.max(0, totalSuccesses - required)
+    const afterCost = momentum - momentumCost
+    const newMomentum = Math.min(6, afterCost + excess)
+    const momentumGained = mestre ? Math.max(0, newMomentum - afterCost) : 0
     if (mestre) await storage.setMomentumForMaster(mestre, newMomentum)
 
+    let complicationsAdded = 0
     if (totalComplications > 0 && mestre) {
-      await storage.addComplicationsForMaster(mestre, totalComplications)
+      complicationsAdded = await storage.addComplicationsForMaster(mestre, totalComplications)
     }
 
     const rollData = {
@@ -89,8 +92,10 @@ export default function PlayerTestPopup({ character, test }) {
       totalComplications,
       purchasedDice,
       truthsUsed: [...selectedTruths],
-      requiredSuccesses: test.requiredSuccesses,
+      requiredSuccesses: required,
       excessToMomentum: excess,
+      momentumGained,
+      complicationsAdded,
       usedFortune: useFortune,
     }
     const message = {
@@ -173,6 +178,11 @@ export default function PlayerTestPopup({ character, test }) {
             <div className="text-sm text-gray-600 dark:text-gray-400">
               Sucessos necessários:{' '}
               <span className="font-bold text-gray-800 dark:text-gray-200">{test.requiredSuccesses}</span>
+              {!test.requiredSuccesses && (
+                <span className="block text-xs text-achtung-green-dark dark:text-achtung-green-light mt-0.5">
+                  Dificuldade 0 — sucesso automático; os sucessos rolados viram Ímpeto.
+                </span>
+              )}
             </div>
 
             {/* Focus */}

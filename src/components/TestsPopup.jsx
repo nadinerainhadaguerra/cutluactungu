@@ -26,7 +26,9 @@ export default function TestsPopup({ onClose }) {
     ? (SKILLS_DATA.find(s => s.id === selectedSkill)?.focuses || [])
     : []
 
-  const canApply = selectedPlayers.length > 0 && selectedAttribute && selectedSkill && parseInt(requiredSuccesses) > 0
+  const parsedRequired = parseInt(requiredSuccesses)
+  const requiredValue = Number.isNaN(parsedRequired) ? 0 : parsedRequired
+  const canApply = selectedPlayers.length > 0 && selectedAttribute && selectedSkill && requiredValue >= 0
 
   const handleApply = async () => {
     if (!canApply) return
@@ -34,7 +36,7 @@ export default function TestsPopup({ onClose }) {
       attribute: selectedAttribute,
       skill: selectedSkill,
       focus: selectedFocus || null,
-      requiredSuccesses: parseInt(requiredSuccesses),
+      requiredSuccesses: requiredValue,
     }
     for (const player of selectedPlayers) {
       await storage.setActiveTest(player, testData)
@@ -195,7 +197,7 @@ export default function TestsPopup({ onClose }) {
               </label>
               <input
                 type="number"
-                min="1"
+                min="0"
                 max="10"
                 value={requiredSuccesses}
                 onChange={e => setRequiredSuccesses(e.target.value)}
